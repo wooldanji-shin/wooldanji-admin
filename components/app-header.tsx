@@ -27,6 +27,7 @@ const ROUTE_LABEL_MAP: Record<string, string> = {
   managers: '관리자 관리',
   'user-reconfirm': '승인보류/거절',
   'user-announcements': '회원 알림 발송',
+  'apartment-notices': '관리사무소 공지',
   inquiries: '문의 관리',
   'partner-inquiries': '파트너 문의',
   'partner-banners': '파트너 안내 배너',

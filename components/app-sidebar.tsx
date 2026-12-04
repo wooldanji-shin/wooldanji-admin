@@ -119,6 +119,12 @@ const navigationItems: MenuItem[] = [
     icon: Bell,
     roles: ['SUPER_ADMIN', 'APT_ADMIN', 'MANAGER'],
   },
+  {
+    name: '관리사무소 공지',
+    href: '/admin/apartment-notices',
+    icon: Megaphone,
+    roles: ['SUPER_ADMIN', 'MANAGER'],
+  },
 ];
 
 // ─── 파트너 ────────────────────────────────────────────────

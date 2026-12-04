@@ -4,10 +4,12 @@ import { memo } from 'react';
 import type { ReactElement } from 'react';
 import {
   ActionIcon,
+  Checkbox,
   Group,
   Menu,
   Table,
   ThemeIcon,
+  Tooltip,
   UnstyledButton,
 } from '@mantine/core';
 import {
@@ -24,7 +26,7 @@ import {
 import { TableSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
 import { getApprovalBadge, getRegisterMethodBadge, getScopeDisplay } from './manager-display';
-import type { ApprovalStatus, Manager } from '../types';
+import type { ApprovalStatus, Manager, UseNoticeWritersReturn } from '../types';
 
 interface ManagersTableProps {
   loading: boolean;
@@ -38,6 +40,8 @@ interface ManagersTableProps {
   onDeleteClick: (manager: Manager) => void;
   /** 승인 상태 변경 요청 중인 관리자 id */
   processingUserIds: string[];
+  /** '공지 작성' 체크 열 */
+  noticeWriters: UseNoticeWritersReturn;
 }
 
 /** 관리자 표 — props가 그대로면(다이얼로그 입력 중) 다시 그리지 않는다 */
@@ -52,9 +56,10 @@ export const ManagersTable = memo(function ManagersTable({
   onSuspendClick: handleSuspendClick,
   onDeleteClick: handleDeleteClick,
   processingUserIds,
+  noticeWriters,
 }: ManagersTableProps): ReactElement {
   return loading ? (
-    <TableSkeleton rows={6} columns={9} showHeader={false} />
+    <TableSkeleton rows={6} columns={10} showHeader={false} />
   ) : filteredManagers.length === 0 ? (
     <EmptyState
       icon={Shield}
@@ -73,6 +78,7 @@ export const ManagersTable = memo(function ManagersTable({
           <Table.Th>관리 범위</Table.Th>
           <Table.Th>문 연 횟수</Table.Th>
           <Table.Th>승인상태</Table.Th>
+          <Table.Th ta="center">공지 작성</Table.Th>
           <Table.Th>등록일</Table.Th>
           <Table.Th ta="right">작업</Table.Th>
         </Table.Tr>
@@ -126,6 +132,9 @@ export const ManagersTable = memo(function ManagersTable({
             <Table.Td>{getScopeDisplay(manager.admin_scopes)}</Table.Td>
             <Table.Td c="dimmed">{manager.openDoorCount || 0}</Table.Td>
             <Table.Td>{getApprovalBadge(manager.approvalStatus)}</Table.Td>
+            <Table.Td ta="center" onClick={(e) => e.stopPropagation()}>
+              <NoticeWriterCheckbox manager={manager} noticeWriters={noticeWriters} />
+            </Table.Td>
             <Table.Td c="dimmed">
               {new Date(manager.createdAt).toLocaleDateString('ko-KR')}
             </Table.Td>
@@ -202,3 +211,30 @@ export const ManagersTable = memo(function ManagersTable({
     </Table>
   );
 });
+
+/** 이미 켜진 행은 조건이 깨졌어도 끌 수는 있다. 꺼진 행은 조건이 안 되면 비활성 + 이유 툴팁 */
+function NoticeWriterCheckbox({
+  manager,
+  noticeWriters,
+}: {
+  manager: Manager;
+  noticeWriters: UseNoticeWritersReturn;
+}): ReactElement {
+  const checked = noticeWriters.isWriter(manager);
+  const reason = checked ? null : noticeWriters.blockedReason(manager);
+  const pending = noticeWriters.pendingUserIds.includes(manager.id);
+
+  return (
+    <Tooltip label={reason} disabled={!reason} withArrow multiline w={220}>
+      {/* 비활성 체크박스는 툴팁 이벤트를 못 받아서 span으로 감싼다 */}
+      <span style={{ display: 'inline-flex' }}>
+        <Checkbox
+          checked={checked}
+          disabled={!!reason || pending}
+          onChange={(e) => noticeWriters.toggle(manager, e.currentTarget.checked)}
+          aria-label="공지 작성 권한"
+        />
+      </span>
+    </Tooltip>
+  );
+}

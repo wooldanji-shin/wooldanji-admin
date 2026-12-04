@@ -22,6 +22,7 @@ import {
 import { PageShell } from '@/components/page-shell';
 import { HeaderTitle } from '@/components/header-title';
 import { DetailSkeleton } from '@/components/skeletons';
+import { NoticeDoorPopupCard } from './NoticeDoorPopupCard';
 import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
 import { parseMultipleLineRanges, formatLineRange } from '@/lib/utils/line';
@@ -500,6 +501,8 @@ export default function EditApartmentPage({ params }: { params: Promise<{ id: st
           </Group>
         </Stack>
       </Paper>
+
+      <NoticeDoorPopupCard apartmentId={apartment.id} />
 
       {/* Buildings */}
       <Stack gap="md">

@@ -6,6 +6,7 @@ import { AdminHeader } from '@/components/admin-header';
 import { PageShell } from '@/components/page-shell';
 import { Badge, Button, Group, Paper, Skeleton, Stack, Switch, Text, TextInput, Title } from '@mantine/core';
 import { createClient } from '@/lib/supabase/client';
+import { DoorPopupGroupOrderCard } from './DoorPopupGroupOrderCard';
 
 // door_popup_settings 에서 관리하는 모드 타입
 type PopupMode = 'ad' | 'category' | 'solo_popup' | 'none';
@@ -224,7 +225,7 @@ export default function DoorBannerPage() {
             <Stack gap={4}>
               <Title order={4}>팝업 최대 장수</Title>
               <Text size="sm" c="dimmed">
-                광고를 먼저 채우고 남은 칸은 채움 이미지로 채워요. 단독 팝업 &apos;첫 화면&apos; 광고 → 팝업 우선 광고 순으로 맨 앞에 나오고, 나머지 순서는 섞여서 랜덤이에요.
+                이 장수 안에서 아래 &apos;팝업 묶음 순서&apos;의 번호가 작은 묶음부터 칸을 채워요. 쿠폰 목록 카드는 장수에 포함되지 않아요.
               </Text>
             </Stack>
             <Group gap="sm" mt="md">
@@ -246,6 +247,8 @@ export default function DoorBannerPage() {
               </Button>
             </Group>
           </Paper>
+
+          <DoorPopupGroupOrderCard />
         </Stack>
       )}
     </PageShell>

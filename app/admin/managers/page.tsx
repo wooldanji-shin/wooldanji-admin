@@ -58,6 +58,7 @@ export default function ManagersPage(): ReactElement {
             processingUserIds={page.actions.processingUserIds}
             onSuspendClick={page.suspend.open}
             onDeleteClick={page.remove.open}
+            noticeWriters={page.noticeWriters}
           />
         </DataTableShell>
       </PageContent>

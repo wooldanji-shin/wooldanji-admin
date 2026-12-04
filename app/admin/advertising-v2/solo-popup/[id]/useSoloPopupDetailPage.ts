@@ -6,9 +6,10 @@ import { toast } from 'sonner';
 import { networkFailedMessage, readApiErrorMessage } from '@/lib/utils/api-error';
 import { createClient } from '@/lib/supabase/client';
 import { setAutoApproveModification } from '@/lib/ads/auto-approve';
+import type { SoloTargeting } from '@/lib/ads/solo-popup-targeting';
 import type { SoloButton, SoloButtonMode, SoloContentType, SoloPeriodUnit, SoloPopupStatus } from '@/lib/ads/solo-popup';
 
-export interface SoloPopupDetail {
+export interface SoloPopupDetail extends SoloTargeting {
   id: string;
   partnerId: string;
   baseAdId: string | null;
@@ -209,6 +210,24 @@ export function useSoloPopupDetailPage(params: Promise<{ id: string }>) {
     [id, load]
   );
 
+  const saveTargeting = useCallback(
+    async (next: SoloTargeting): Promise<boolean> => {
+      const res = await fetch(`/api/advertising-v2/solo-popup/${id}/targeting`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(next),
+      });
+      if (!res.ok) {
+        toast.error((await readApiErrorMessage(res)) ?? '노출 설정을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+        return false;
+      }
+      toast.success('노출 설정을 저장했습니다.');
+      await load();
+      return true;
+    },
+    [id, load]
+  );
+
   const handleToggleAutoApprove = useCallback(
     async (next: boolean) => {
       if (!detail || autoApproveToggling) return;
@@ -221,7 +240,7 @@ export function useSoloPopupDetailPage(params: Promise<{ id: string }>) {
   );
 
   return {
-    id, detail, payments, stats, loading, processing, runAction, saveMemo, saveDetailLink,
+    id, detail, payments, stats, loading, processing, runAction, saveMemo, saveDetailLink, saveTargeting,
     autoApproveToggling, handleToggleAutoApprove,
   };
 }

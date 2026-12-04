@@ -7,6 +7,7 @@ import { useSuspendDialog } from './hooks/useSuspendDialog';
 import { useDeleteDialog } from './hooks/useDeleteDialog';
 import { useScopeDialog } from './hooks/useScopeDialog';
 import { useDetailDialog } from './hooks/useDetailDialog';
+import { useNoticeWriters } from './hooks/useNoticeWriters';
 import type { Manager, UseManagersPageReturn } from './types';
 
 export function useManagersPage(): UseManagersPageReturn {
@@ -53,6 +54,12 @@ export function useManagersPage(): UseManagersPageReturn {
   const remove = useDeleteDialog({ fetchManagers });
   const scope = useScopeDialog({ supabase, fetchManagers });
   const detail = useDetailDialog({ supabase, fetchManagers });
+  const noticeWriters = useNoticeWriters({
+    supabase,
+    authUserId: authUser.id,
+    roles: authUser.roles,
+    apartments: fetchHook.apartments,
+  });
 
   // 다이얼로그 입력 때마다 새 배열이 생기지 않도록 memo — 표(React.memo)가 다시 그려지지 않는다
   // 화면 필터는 입력값을 바로 써서 타이핑 중에도 결과가 즉시 좁혀진다
@@ -73,6 +80,7 @@ export function useManagersPage(): UseManagersPageReturn {
 
   return {
     fetch: fetchHook,
+    noticeWriters,
     actions,
     suspend,
     remove,

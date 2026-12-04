@@ -4,6 +4,7 @@ import { useState, useEffect, use, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   MapPin,
+  Phone,
   Search,
   ChevronLeft,
   ChevronRight,
@@ -42,6 +43,7 @@ import { toast } from 'sonner';
 import { networkFailedMessage, readApiErrorMessage } from '@/lib/utils/api-error';
 import { createClient } from '@/lib/supabase/client';
 import type { Database } from '@/lib/supabase/types';
+import { DoorOpenDailyCard } from './DoorOpenDailyCard';
 
 type User = Database['public']['Tables']['user']['Row'] & {
   user_roles?: Database['public']['Tables']['user_roles']['Row'][];
@@ -455,9 +457,19 @@ export default function ApartmentUsersPage({ params }: { params: Promise<{ id: s
       <Paper withBorder radius="md" p="lg">
         <Stack gap="lg">
           {/* 아파트 이름은 헤더에 있으니 여기서는 주소만 */}
-          <Group gap={4} c="dimmed">
-            <MapPin size={16} />
-            <Text size="sm" c="dimmed">{apartment.address}</Text>
+          <Group justify="space-between">
+            <Group gap={4} c="dimmed">
+              <MapPin size={16} />
+              <Text size="sm" c="dimmed">{apartment.address}</Text>
+            </Group>
+            <Button
+              variant="default"
+              size="xs"
+              leftSection={<Phone size={16} />}
+              onClick={() => router.push(`/admin/apartments/${apartment.id}/contacts`)}
+            >
+              연락처 관리
+            </Button>
           </Group>
           <SimpleGrid cols={{ base: 2, md: 5 }} spacing="md">
             <Paper bg="var(--app-bg-muted)" radius="md" p="sm">
@@ -495,6 +507,8 @@ export default function ApartmentUsersPage({ params }: { params: Promise<{ id: s
           </SimpleGrid>
         </Stack>
       </Paper>
+
+      <DoorOpenDailyCard apartmentId={apartment.id} />
 
       <DataTableShell
         toolbar={

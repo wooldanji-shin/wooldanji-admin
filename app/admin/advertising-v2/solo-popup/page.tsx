@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
 import { DoorOpen, Plus, Search } from 'lucide-react';
 import { PageContent, PageHeader, PageHeaderTitle, PageShell } from '@/components/page-shell';
 import { DataTableShell } from '@/components/data-table-shell';
@@ -10,8 +11,10 @@ import { EmptyState } from '@/components/empty-state';
 import { TableSkeleton } from '@/components/skeletons';
 import { ApartmentCombobox } from '@/components/apartment-combobox';
 import { ApartmentCell } from '@/components/apartment-cell';
-import { Button, Checkbox, Divider, Group, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core';
+import { Button, Checkbox, Divider, Group, Stack, Table, Text, TextInput, Tooltip, UnstyledButton } from '@mantine/core';
 import { periodLabel } from '@/lib/ads/solo-popup';
+import { targetingShort } from '@/lib/ads/solo-popup-targeting';
+import { TargetingDialog } from './[id]/TargetingCard';
 import { useSoloPopupPage, type SoloStatusFilter } from './useSoloPopupPage';
 
 const STATUS_FILTERS: { value: SoloStatusFilter; label: string }[] = [
@@ -28,6 +31,8 @@ const formatDate = (iso: string | null): string => (iso ? new Date(iso).toLocale
 
 export default function SoloPopupListPage(): React.ReactElement {
   const p = useSoloPopupPage();
+  const [targetingId, setTargetingId] = useState<string | null>(null);
+  const targetingRow = p.pageRows.find((r) => r.id === targetingId) ?? null;
 
   return (
     <PageShell>
@@ -91,7 +96,7 @@ export default function SoloPopupListPage(): React.ReactElement {
           }
         >
           {p.loading ? (
-            <TableSkeleton rows={6} columns={15} />
+            <TableSkeleton rows={6} columns={16} />
           ) : p.pageRows.length === 0 ? (
             <EmptyState icon={DoorOpen} title="해당하는 단독 팝업 광고가 없습니다" description="필터를 변경해 보세요." />
           ) : (
@@ -104,6 +109,7 @@ export default function SoloPopupListPage(): React.ReactElement {
                   <Table.Th>기간</Table.Th>
                   <Table.Th>금액</Table.Th>
                   <Table.Th>상태</Table.Th>
+                  <Table.Th>노출 설정</Table.Th>
                   <Table.Th>시작일</Table.Th>
                   <Table.Th>종료일</Table.Th>
                   <Table.Th>영업 담당자</Table.Th>
@@ -120,9 +126,11 @@ export default function SoloPopupListPage(): React.ReactElement {
                       withArrow
                       label={
                         <>
-                          체크한 단독 팝업은 문열림 팝업 맨 앞 카드로 나옵니다 (여러 개면 그들끼리 섞임).
+                          체크한 단독 팝업은 &apos;첫 화면&apos; 묶음으로 나옵니다 (여러 개면 그들끼리 섞임).
                           <br />
-                          기본 광고 &apos;팝업 우선&apos;보다도 앞에 나옵니다.
+                          묶음 순서는 공동현관문 팝업관리의 &apos;팝업 묶음 순서&apos;에서 정합니다 (기본 1번 = 맨 앞).
+                          <br />
+                          같은 아파트에 이미 첫 화면 팝업이 있으면 체크할 때 알려드려요.
                           <br />
                           체크한 수가 최대 카드 수보다 많으면 그중에서 무작위로 나옵니다.
                         </>
@@ -168,6 +176,14 @@ export default function SoloPopupListPage(): React.ReactElement {
                           )}
                         </Stack>
                       </Table.Td>
+                      {/* 행 클릭이 상세로 넘어가므로 배지 클릭은 여기서 막고 수정 창만 연다 */}
+                      <Table.Td onClick={(e) => e.stopPropagation()}>
+                        <UnstyledButton onClick={() => setTargetingId(ad.id)} aria-label="노출 설정 수정">
+                          <StatusBadge variant={ad.displayStartTime || ad.targetAgeGroups ? 'primary' : 'pending'} withDot={false}>
+                            {targetingShort(ad)}
+                          </StatusBadge>
+                        </UnstyledButton>
+                      </Table.Td>
                       <Table.Td c="dimmed">{formatDate(ad.startedAt)}</Table.Td>
                       <Table.Td c="dimmed">{formatDate(ad.endedAt)}</Table.Td>
                       <Table.Td c="dimmed">{ad.salesRepName ?? '-'}</Table.Td>
@@ -212,6 +228,15 @@ export default function SoloPopupListPage(): React.ReactElement {
           )}
         </DataTableShell>
       </PageContent>
+
+      {targetingRow && (
+        <TargetingDialog
+          opened
+          onClose={() => setTargetingId(null)}
+          value={targetingRow}
+          onSave={(next) => p.saveTargeting(targetingRow.id, next)}
+        />
+      )}
     </PageShell>
   );
 }

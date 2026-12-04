@@ -5,12 +5,15 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
 import { setAutoApproveModification } from '@/lib/ads/auto-approve';
+import { confirmModal } from '@/components/confirm-modal';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useApartmentLookup } from '@/lib/hooks/useLookups';
 import type { ApartmentOption } from '@/components/apartment-combobox';
 import type { SoloPeriodUnit, SoloPopupStatus } from '@/lib/ads/solo-popup';
+import type { SoloTargeting } from '@/lib/ads/solo-popup-targeting';
+import { readApiErrorMessage } from '@/lib/utils/api-error';
 
-export interface SoloPopupRow {
+export interface SoloPopupRow extends SoloTargeting {
   id: string;
   partnerId: string;
   baseAdId: string | null;
@@ -74,7 +77,7 @@ export function useSoloPopupPage() {
       const { data, error } = await db
         .from('solo_popup_ads_v2')
         .select(
-          'id, "partnerId", "baseAdId", title, status, "paymentStatus", "periodUnit", "periodCount", weeks, "totalAmount", "approvedDiscountRate", "discountedTotalAmount", "modificationStatus", "autoApproveModification", "isDoorPopupFirst", "startedAt", "endedAt", sales_reps:salesRepId(name)'
+          'id, "partnerId", "baseAdId", title, status, "paymentStatus", "periodUnit", "periodCount", weeks, "totalAmount", "approvedDiscountRate", "discountedTotalAmount", "modificationStatus", "autoApproveModification", "isDoorPopupFirst", "displayStartTime", "displayEndTime", "targetAgeGroups", "startedAt", "endedAt", sales_reps:salesRepId(name)'
         )
         .order('createdAt', { ascending: false });
       if (error) throw error;
@@ -190,6 +193,7 @@ export function useSoloPopupPage() {
   // 첫 화면 토글 — 선택 로직은 DB 함수(get_door_popup_payload)에 있어 앱 릴리스 없이 즉시 반영된다
   const handleToggleDoorPopupFirst = useCallback(async (row: SoloPopupRow, next: boolean) => {
     if (togglingId) return;
+    if (next && !(await confirmFirstScreenConflicts(row, rows))) return;
     setTogglingId(row.id);
     const { error } = await (supabase as any)
       .from('solo_popup_ads_v2')
@@ -204,7 +208,23 @@ export function useSoloPopupPage() {
     }
     setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, isDoorPopupFirst: next } : r)));
     toast.success(next ? '문열림 팝업 첫 화면에 노출합니다.' : '첫 화면 노출을 해제했습니다.');
-  }, [supabase, togglingId]);
+  }, [supabase, togglingId, rows]);
+
+  /** 노출 설정 저장 (상세 화면과 같은 라우트) — 성공하면 표의 해당 행만 갱신 */
+  const saveTargeting = useCallback(async (id: string, next: SoloTargeting): Promise<boolean> => {
+    const res = await fetch(`/api/advertising-v2/solo-popup/${id}/targeting`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(next),
+    });
+    if (!res.ok) {
+      toast.error((await readApiErrorMessage(res)) ?? '노출 설정을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      return false;
+    }
+    setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...next } : r)));
+    toast.success('노출 설정을 저장했습니다.');
+    return true;
+  }, []);
 
   return {
     loading,
@@ -222,7 +242,33 @@ export function useSoloPopupPage() {
     totalPages,
     handleToggleAutoApprove,
     handleToggleDoorPopupFirst,
+    saveTargeting,
     togglingId,
     handleRowClick: (id: string) => router.push(`/admin/advertising-v2/solo-popup/${id}`),
   };
+}
+
+/** 같은 아파트에 이미 진행 중인 '첫 화면' 단독 팝업 — 아파트별 1줄씩 */
+export function findFirstScreenConflicts(row: SoloPopupRow, rows: SoloPopupRow[]): string[] {
+  const myApartments = new Set(row.apartments.map((a) => a.apartmentId));
+  const lines: string[] = [];
+  for (const other of rows) {
+    if (other.id === row.id || other.status !== 'running' || !other.isDoorPopupFirst) continue;
+    for (const apt of other.apartments) {
+      if (!myApartments.has(apt.apartmentId)) continue;
+      lines.push(`· ${apt.apartmentName}: ${other.title} (${other.partnerBusinessName})`);
+    }
+  }
+  return lines;
+}
+
+/** 겹치면 경고 후 사용자 선택 (막지는 않음 — 같이 걸면 그 아파트에서 둘 중 랜덤) */
+async function confirmFirstScreenConflicts(row: SoloPopupRow, rows: SoloPopupRow[]): Promise<boolean> {
+  const conflicts = findFirstScreenConflicts(row, rows);
+  if (conflicts.length === 0) return true;
+  return confirmModal({
+    title: '같은 아파트에 첫 화면 팝업이 있어요',
+    message: `${conflicts.join('\n')}\n\n같이 켜면 이 아파트들에서는 첫 화면 팝업끼리 랜덤으로 나와요. 그래도 켤까요?`,
+    confirmLabel: '그래도 켜기',
+  });
 }

@@ -12,6 +12,8 @@ export interface Manager {
   name: string;
   phoneNumber: string;
   approvalStatus: 'pending' | 'approve' | null;
+  /** 소속 아파트 (select * 로 오지만 타입에 없었음) — 공지 작성 권한 판단에 쓴다 */
+  apartmentId?: string | null;
   createdAt: string;
   confirmImageUrl?: string;
   registerMethod?: string | null;
@@ -160,8 +162,28 @@ export interface UseDetailDialogReturn {
   save: () => Promise<void>;
 }
 
+export interface UseNoticeWritersDeps {
+  supabase: SupabaseClient;
+  /** 로그인한 관리자 id (grantedBy) */
+  authUserId: string;
+  roles: string[];
+  /** MANAGER는 담당 아파트, SUPER_ADMIN은 전체 */
+  apartments: Apartment[];
+}
+
+export interface UseNoticeWritersReturn {
+  /** 공지 작성 권한이 켜져 있는지 (관리자 id + 소속 아파트 쌍 기준) */
+  isWriter: (manager: Manager) => boolean;
+  /** 새로 켤 수 없는 이유 (켤 수 있으면 null) */
+  blockedReason: (manager: Manager) => string | null;
+  toggle: (manager: Manager, next: boolean) => Promise<void>;
+  /** 변경 요청 중인 관리자 id */
+  pendingUserIds: string[];
+}
+
 export interface UseManagersPageReturn {
   fetch: UseManagersFetchReturn;
+  noticeWriters: UseNoticeWritersReturn;
   actions: UseManagerActionsReturn;
   suspend: UseSuspendDialogReturn;
   remove: UseDeleteDialogReturn;

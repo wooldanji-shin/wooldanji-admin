@@ -30,6 +30,7 @@ import {
 import { confirmModal } from '@/components/confirm-modal';
 import { CONTENT_TYPE_LABEL, periodLabel, periodToWeeks } from '@/lib/ads/solo-popup';
 import { useSoloPopupDetailPage, type SoloPopupDetail } from './useSoloPopupDetailPage';
+import { TargetingCard } from './TargetingCard';
 import { RestartPeriodFields, type RestartPeriod } from './RestartPeriodFields';
 
 const LIST_PATH = '/admin/advertising-v2/solo-popup';
@@ -267,6 +268,8 @@ export default function SoloPopupDetailPage({ params }: { params: Promise<{ id: 
               <InfoRow label="변경 후">{detail.pendingChanges.detailLinkUrl || '링크 없음 (기본 광고 상세로 이동)'}</InfoRow>
             </Paper>
           )}
+
+          <TargetingCard value={detail} onSave={page.saveTargeting} />
 
           <Paper withBorder radius="md" p="lg">
             <Title order={4} mb="md">자세히 보기 링크</Title>

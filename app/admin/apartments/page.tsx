@@ -14,6 +14,7 @@ import {
   Home,
   DoorOpen,
   ChevronLeft,
+  Phone,
   ChevronRight,
 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -41,11 +42,17 @@ import {
   Switch,
   Table,
   Text,
+  Tooltip,
 } from '@mantine/core';
 import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
 import { getUserRoles, getSessionUser } from '@/lib/auth';
+import { fetchDoorOpenDaily, yesterdayCountMap } from '@/lib/door-open-daily';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { useAuthUser } from '@/components/auth-user-context';
+import { saveNoticeDoorPopupEnabled, warnIfNoVisibleNotice } from '@/lib/apartment-notice-door-popup';
 import { useInvalidateLookup } from '@/lib/hooks/useLookups';
+import { useDelayedHover } from '@/lib/hooks/useDelayedHover';
 
 interface Apartment {
   id: string;
@@ -56,6 +63,8 @@ interface Apartment {
   totalDevices: number;
   memberCount: number;
   totalOpenDoorCount: number;
+  /** 어제(한국 날짜) 문 연 횟수 — 일별 기록 기준이라 탈퇴해도 줄지 않음 */
+  yesterdayOpenDoorCount: number;
   basicAdCount: number;
   premiumAdCount: number;
   /** 진행 중이면서 '팝업 우선' 체크된 기본광고 수 */
@@ -69,16 +78,26 @@ interface Apartment {
   createdByPhone: string | null;
   status: 'active' | 'pending' | 'inactive';
   isAdEnabled: boolean;
+  /** 공지를 문열림 팝업에 함께 띄우는지 (설정 행이 없으면 꺼짐) */
+  isNoticeDoorPopupEnabled: boolean;
 }
+
+// 지나가며 스칠 때마다 뜨면 표를 가려서, 한 행에 머물 때만 이름을 띄운다 (사용자 지정 2초)
+// 한 번 뜨면 표를 벗어날 때까지 다른 행에서도 바로 보인다
+const ROW_NAME_TOOLTIP_DELAY_MS = 2000;
 
 type SortField = 'name' | 'buildingCount' | 'totalUnits' | 'totalDevices' | 'memberCount' | 'createdAt';
 type SortDirection = 'asc' | 'desc';
 
 export default function ApartmentsPage() {
   const router = useRouter();
+  const rowNameTooltip = useDelayedHover(ROW_NAME_TOOLTIP_DELAY_MS);
   const searchParams = useSearchParams();
   const supabase = createClient();
   const invalidateLookup = useInvalidateLookup();
+  // 설정 테이블 쓰기 권한이 SUPER_ADMIN·MANAGER(담당 아파트)뿐이라 그 외에는 스위치를 숨긴다
+  const { roles: authRoles } = useAuthUser();
+  const canEditNoticePopup = authRoles.includes('SUPER_ADMIN') || authRoles.includes('MANAGER');
   const [apartments, setApartments] = useState<Apartment[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
@@ -166,6 +185,17 @@ export default function ApartmentsPage() {
         ])
       );
 
+      // 어제 문 연 횟수 (일별 기록) — 실패해도 목록은 보여준다
+      const yesterdayOpenDoorMap = await fetchDoorOpenDaily(
+        supabase as unknown as SupabaseClient,
+        { days: 2 },
+      )
+        .then(yesterdayCountMap)
+        .catch((e) => {
+          console.error('Failed to fetch door open daily:', e);
+          return new Map<string, number>();
+        });
+
       // 아파트별 회원수 (RPC로 DB 집계 → 행 제한 없음)
       const { data: memberCounts } = await supabase
         .rpc('get_apartment_member_counts');
@@ -190,6 +220,21 @@ export default function ApartmentsPage() {
             popupPriority: Number(r.popup_priority_count ?? 0),
             soloPopup: Number(r.solo_popup_running_count ?? 0),
           },
+        ])
+      );
+
+      // 아파트별 공지 문열림 팝업 설정 (한 번에 조회, 행이 없으면 꺼짐)
+      const { data: noticeSettings, error: noticeSettingsError } = await (supabase as any)
+        .from('apartment_notice_settings')
+        .select('apartmentId, doorPopupEnabled');
+      if (noticeSettingsError) {
+        console.error('Failed to fetch notice settings:', noticeSettingsError);
+        toast.error('공지 팝업 설정을 불러오지 못했어요. 스위치 상태가 정확하지 않을 수 있어요.');
+      }
+      const noticePopupMap = new Map<string, boolean>(
+        ((noticeSettings ?? []) as { apartmentId: string; doorPopupEnabled: boolean }[]).map((r) => [
+          r.apartmentId,
+          r.doorPopupEnabled === true,
         ])
       );
 
@@ -262,6 +307,7 @@ export default function ApartmentsPage() {
           totalDevices,
           memberCount,
           totalOpenDoorCount,
+          yesterdayOpenDoorCount: yesterdayOpenDoorMap.get(apt.id) ?? 0,
           basicAdCount: adCount.basic,
           premiumAdCount: adCount.premium,
           popupPriorityAdCount: adCount.popupPriority,
@@ -273,6 +319,7 @@ export default function ApartmentsPage() {
           createdByPhone: (apt as any).user?.phoneNumber || null,
           status: 'active' as const,
           isAdEnabled: (apt as any).isAdEnabled ?? true,
+          isNoticeDoorPopupEnabled: noticePopupMap.get(apt.id) ?? false,
         };
       }) || [];
 
@@ -407,6 +454,24 @@ export default function ApartmentsPage() {
     }
   };
 
+  // 낙관적 갱신 — 저장에 실패하면 되돌리고 알린다. 켤 때 공지가 없으면 안내만 띄운다(막지 않음)
+  const handleToggleNoticePopup = async (id: string, next: boolean) => {
+    const setValue = (v: boolean) =>
+      setApartments(prev => prev.map(a => a.id === id ? { ...a, isNoticeDoorPopupEnabled: v } : a));
+    setValue(next);
+    const ok = await saveNoticeDoorPopupEnabled(supabase, id, next);
+    if (!ok) {
+      setValue(!next);
+      toast.error('설정을 저장하지 못했어요. 권한을 확인하고 다시 시도해 주세요.');
+      return;
+    }
+    toast.success(next ? '공지를 문열림 팝업에 함께 띄워요.' : '공지 문열림 팝업을 껐어요.');
+    if (next) await warnIfNoVisibleNotice(supabase, id);
+  };
+
+  // 표 열 수 — 공지 팝업 열은 권한이 있을 때만 그린다
+  const extraColumns = canEditNoticePopup ? 1 : 0;
+
   return (
     <PageShell>
       <PageHeader>
@@ -485,7 +550,7 @@ export default function ApartmentsPage() {
             ) : undefined
           }
         >
-          <Table highlightOnHover verticalSpacing="sm" horizontalSpacing="md">
+          <Table highlightOnHover verticalSpacing="sm" horizontalSpacing="md" onMouseLeave={rowNameTooltip.reset}>
             <Table.Thead>
               <Table.Tr>
                 <Table.Th style={{ cursor: 'pointer' }} onClick={() => handleSort('name')}>
@@ -536,6 +601,11 @@ export default function ApartmentsPage() {
                 <Table.Th ta="center">
                   광고
                 </Table.Th>
+                {canEditNoticePopup && (
+                  <Table.Th ta="center">
+                    공지 팝업
+                  </Table.Th>
+                )}
                 <Table.Th ta="center">
                   매니저
                 </Table.Th>
@@ -551,13 +621,13 @@ export default function ApartmentsPage() {
             <Table.Tbody>
               {loading ? (
                 <Table.Tr>
-                  <Table.Td colSpan={hideOpenDoorColumn ? 13 : 14} p={0}>
-                    <TableSkeleton rows={6} columns={hideOpenDoorColumn ? 12 : 13} showHeader={false} />
+                  <Table.Td colSpan={(hideOpenDoorColumn ? 13 : 14) + extraColumns} p={0}>
+                    <TableSkeleton rows={6} columns={(hideOpenDoorColumn ? 12 : 13) + extraColumns} showHeader={false} />
                   </Table.Td>
                 </Table.Tr>
               ) : filteredApartments.length === 0 ? (
                 <Table.Tr>
-                  <Table.Td colSpan={hideOpenDoorColumn ? 13 : 14} p={0}>
+                  <Table.Td colSpan={(hideOpenDoorColumn ? 13 : 14) + extraColumns} p={0}>
                     <EmptyState
                       icon={Building2}
                       title={searchTerm ? '검색 결과가 없습니다' : '등록된 아파트가 없습니다'}
@@ -572,9 +642,18 @@ export default function ApartmentsPage() {
                 </Table.Tr>
               ) : (
                 paginatedApartments.map((apartment) => (
-                  <Table.Tr
+                  // 열이 많아 오른쪽 칸을 볼 때 어느 아파트 행인지 놓치기 쉬워 커서를 따라가는 이름 툴팁을 둔다
+                  <Tooltip.Floating
                     key={apartment.id}
+                    label={apartment.name}
+                    position="top"
+                    offset={16}
+                    disabled={rowNameTooltip.hoveredId !== apartment.id}
+                  >
+                  <Table.Tr
                     style={{ cursor: 'pointer' }}
+                    onMouseEnter={() => rowNameTooltip.onEnter(apartment.id)}
+                    onMouseLeave={rowNameTooltip.onLeave}
                     onClick={() => router.push(`/admin/apartments/${apartment.id}/view`)}
                   >
                     <Table.Td fw={500}>
@@ -612,6 +691,9 @@ export default function ApartmentsPage() {
                         ) : (
                           <span>-</span>
                         )}
+                        <Text size="xs" c="dimmed">
+                          어제 {apartment.yesterdayOpenDoorCount.toLocaleString()}회
+                        </Text>
                       </Table.Td>
                     )}
                     <Table.Td ta="center" style={{ fontVariantNumeric: 'tabular-nums' }}>
@@ -637,6 +719,17 @@ export default function ApartmentsPage() {
                         />
                       </Group>
                     </Table.Td>
+                    {canEditNoticePopup && (
+                      <Table.Td onClick={(e) => e.stopPropagation()}>
+                        <Group justify="center">
+                          <Switch
+                            checked={apartment.isNoticeDoorPopupEnabled}
+                            aria-label="공지를 문열림 팝업에 함께 띄우기"
+                            onChange={(e) => handleToggleNoticePopup(apartment.id, e.currentTarget.checked)}
+                          />
+                        </Group>
+                      </Table.Td>
+                    )}
                     <Table.Td ta="center">
                       {apartment.createdByName ? (
                         <Text span size="sm" fw={500}>{apartment.createdByName}</Text>
@@ -665,6 +758,14 @@ export default function ApartmentsPage() {
                         >
                           장치
                         </Button>
+                        <Button
+                          variant="default"
+                          size="xs"
+                          leftSection={<Phone size={16} />}
+                          onClick={() => router.push(`/admin/apartments/${apartment.id}/contacts`)}
+                        >
+                          연락처
+                        </Button>
                         <Menu position="bottom-end" withinPortal>
                           <Menu.Target>
                             <ActionIcon variant="subtle" color="gray" aria-label="더보기">
@@ -691,6 +792,7 @@ export default function ApartmentsPage() {
                       </Group>
                     </Table.Td>
                   </Table.Tr>
+                  </Tooltip.Floating>
                 ))
               )}
             </Table.Tbody>
