@@ -55,12 +55,16 @@ export function useApartmentNoticesPage() {
   const today = kstToday();
 
   const tabCounts = useMemo(() => {
-    const counts: Record<NoticeTab, number> = { live: 0, ended: 0, hidden: 0 };
+    const counts: Record<NoticeTab, number> = { live: 0, ended: 0, draft: 0, hidden: 0 };
     rows.forEach((r) => { counts[noticeTab(r, today)] += 1; });
     return counts;
   }, [rows, today]);
 
-  const filtered = useMemo(() => rows.filter((r) => noticeTab(r, today) === tab), [rows, tab, today]);
+  // 임시저장 글은 게시일이 의미 없어 마지막 수정이 최근인 순으로 보여준다
+  const filtered = useMemo(() => {
+    const inTab = rows.filter((r) => noticeTab(r, today) === tab);
+    return tab === 'draft' ? [...inTab].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) : inTab;
+  }, [rows, tab, today]);
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
@@ -104,6 +108,7 @@ export function useApartmentNoticesPage() {
     totalPages,
     busyId,
     toggleHidden,
+    openNew: () => router.push('/admin/apartment-notices/new'),
     openDetail: (id: string) => router.push(`/admin/apartment-notices/${id}`),
     openEdit: (id: string) => router.push(`/admin/apartment-notices/${id}/edit`),
   };

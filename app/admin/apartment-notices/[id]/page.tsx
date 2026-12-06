@@ -5,19 +5,21 @@ import { PageShell } from '@/components/page-shell';
 import { HeaderTitle } from '@/components/header-title';
 import { DetailSkeleton } from '@/components/skeletons';
 import { ImageLightbox, ImageThumbnail } from '@/components/image-lightbox';
-import { formatEndDate, formatPerson, formatPublishedAt, formatTarget, noticeTab, kstToday, type NoticeDetail } from '@/lib/apartment-notice';
+import { NOTICE_AUTHOR_LABEL, formatEndDate, formatPerson, formatPublishedAt, formatTarget, noticeTab, kstToday, type NoticeDetail } from '@/lib/apartment-notice';
 import { useNoticeDetailPage } from './useNoticeDetailPage';
 
 const TAB_BADGE = {
   live: { label: '게시중', color: 'green' },
   ended: { label: '종료', color: 'gray' },
+  draft: { label: '임시저장', color: 'yellow' },
   hidden: { label: '숨김', color: 'red' },
 } as const;
 
 /** 게시 직후 같은 요청에서 updatedAt 이 찍히므로 1분 넘게 차이 날 때만 수정으로 본다 */
 const EDITED_THRESHOLD_MS = 60 * 1000;
 
-function wasEdited(n: Pick<NoticeDetail, 'publishedAt' | 'updatedAt'>): boolean {
+function wasEdited(n: Pick<NoticeDetail, 'publishedAt' | 'updatedAt' | 'isDraft'>): boolean {
+  if (n.isDraft) return false;
   return new Date(n.updatedAt).getTime() - new Date(n.publishedAt).getTime() > EDITED_THRESHOLD_MS;
 }
 
@@ -83,8 +85,19 @@ export default function ApartmentNoticeDetailPage({
               <Title order={4}>정보</Title>
               <InfoItem label="아파트">{n.apartments?.name ?? '-'}</InfoItem>
               <InfoItem label="대상">{formatTarget(n.targetBuildingNumbers)}</InfoItem>
-              <InfoItem label="게시자">{formatPerson(n.author)}</InfoItem>
-              <InfoItem label="게시일">{formatPublishedAt(n.publishedAt)}</InfoItem>
+              <InfoItem label="게시자">
+                <Group gap="xs">
+                  {formatPerson(n.author)}
+                  <Badge color={n.authorType === 'WOOLDANJI_ADMIN' ? 'violet' : 'blue'} variant="light" radius={6}>
+                    {NOTICE_AUTHOR_LABEL[n.authorType]}
+                  </Badge>
+                </Group>
+              </InfoItem>
+              {n.isDraft ? (
+                <InfoItem label="마지막 수정일">{formatPublishedAt(n.updatedAt)}</InfoItem>
+              ) : (
+                <InfoItem label="게시일">{formatPublishedAt(n.publishedAt)}</InfoItem>
+              )}
               <InfoItem label="종료일">{formatEndDate(n.endDate)}</InfoItem>
               <InfoItem label="조회수">{n.viewCount}</InfoItem>
               {wasEdited(n) && (

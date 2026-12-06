@@ -2,13 +2,14 @@
 
 import { Megaphone } from 'lucide-react';
 import { Badge, Button, Divider, Group, Stack, Table, Text } from '@mantine/core';
-import { PageContent, PageHeader, PageHeaderTitle, PageShell } from '@/components/page-shell';
+import { PageContent, PageHeader, PageHeaderActions, PageHeaderTitle, PageShell } from '@/components/page-shell';
 import { DataTableShell } from '@/components/data-table-shell';
 import { FilterChips, FilterRow } from '@/components/filter-chips';
 import { EmptyState } from '@/components/empty-state';
 import { TableSkeleton } from '@/components/skeletons';
 import { ApartmentCombobox } from '@/components/apartment-combobox';
 import {
+  NOTICE_AUTHOR_LABEL,
   formatEndDate,
   formatPerson,
   formatPublishedAt,
@@ -20,6 +21,7 @@ import { useApartmentNoticesPage } from './useApartmentNoticesPage';
 const TAB_OPTIONS: { value: NoticeTab; label: string }[] = [
   { value: 'live', label: '게시중' },
   { value: 'ended', label: '종료' },
+  { value: 'draft', label: '임시저장' },
   { value: 'hidden', label: '숨김' },
 ];
 
@@ -31,8 +33,11 @@ export default function ApartmentNoticesPage(): React.ReactElement {
       <PageHeader>
         <PageHeaderTitle
           title="관리사무소 공지"
-          description="앱에서 올린 공지를 확인하고 수정·숨김합니다. 새 공지는 앱에서만 작성할 수 있어요."
+          description="공지를 등록하고, 올라온 공지를 확인·수정·숨김합니다."
         />
+        <PageHeaderActions>
+          <Button onClick={p.openNew}>새 공지</Button>
+        </PageHeaderActions>
       </PageHeader>
 
       <PageContent>
@@ -90,13 +95,27 @@ export default function ApartmentNoticesPage(): React.ReactElement {
                 {p.pageRows.map((row) => (
                   <Table.Tr key={row.id} style={{ cursor: 'pointer' }} onClick={() => p.openDetail(row.id)}>
                     <Table.Td c="dimmed">{row.apartments?.name ?? '-'}</Table.Td>
-                    <Table.Td fw={500}>{row.title}</Table.Td>
+                    <Table.Td fw={500}>
+                      <Group gap="xs" wrap="nowrap" justify="center">
+                        {row.isDraft && <Badge color="gray" variant="light">임시저장</Badge>}
+                        {row.title}
+                      </Group>
+                    </Table.Td>
                     <Table.Td>
                       {row.isImportant ? <Badge color="red" variant="light">중요</Badge> : '-'}
                     </Table.Td>
                     <Table.Td>{formatTarget(row.targetBuildingNumbers)}</Table.Td>
-                    <Table.Td>{formatPerson(row.author)}</Table.Td>
-                    <Table.Td c="dimmed">{formatPublishedAt(row.publishedAt)}</Table.Td>
+                    <Table.Td>
+                      <Group gap="xs" wrap="nowrap" justify="center">
+                        {formatPerson(row.author)}
+                        <Badge color={row.authorType === 'WOOLDANJI_ADMIN' ? 'violet' : 'blue'} variant="light">
+                          {NOTICE_AUTHOR_LABEL[row.authorType]}
+                        </Badge>
+                      </Group>
+                    </Table.Td>
+                    <Table.Td c="dimmed">
+                      {row.isDraft ? `${formatPublishedAt(row.updatedAt)} 수정` : formatPublishedAt(row.publishedAt)}
+                    </Table.Td>
                     <Table.Td c="dimmed">{formatEndDate(row.endDate)}</Table.Td>
                     <Table.Td ta="center" c="dimmed">{row.viewCount}</Table.Td>
                     <Table.Td onClick={(e) => e.stopPropagation()}>

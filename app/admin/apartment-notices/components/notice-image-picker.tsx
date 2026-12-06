@@ -21,7 +21,7 @@ interface NoticeImagePickerProps {
   disabled?: boolean;
 }
 
-/** 공지 사진 선택 — 최대 2장, 앱에서 3:4 세로 비율로 보여준다 */
+/** 공지 사진 선택 — 최대 2장, 앱에서 A4 세로 비율(210:297)로 보여준다 */
 export function NoticeImagePicker({ items, onAdd, onRemove, disabled }: NoticeImagePickerProps): React.ReactElement {
   const inputRef = useRef<HTMLInputElement>(null);
   const isFull = items.length >= NOTICE_MAX_IMAGES;
@@ -39,7 +39,7 @@ export function NoticeImagePicker({ items, onAdd, onRemove, disabled }: NoticeIm
                 alt="공지 사진"
                 style={{
                   width: 120,
-                  aspectRatio: '3 / 4',
+                  aspectRatio: '210 / 297',
                   objectFit: 'cover',
                   borderRadius: 'var(--mantine-radius-md)',
                   background: 'var(--app-bg-subtle)',
@@ -84,7 +84,7 @@ export function NoticeImagePicker({ items, onAdd, onRemove, disabled }: NoticeIm
         </Button>
       </Group>
       <Text size="sm" c="dimmed">
-        최대 {NOTICE_MAX_IMAGES}장, 3:4 세로 비율을 권장해요. JPG·PNG·WebP, 한 장당 {NOTICE_IMAGE_MAX_MB}MB 이하.
+        최대 {NOTICE_MAX_IMAGES}장, A4 세로 비율(1:1.414)을 권장해요. JPG·PNG·WebP, 한 장당 {NOTICE_IMAGE_MAX_MB}MB 이하.
       </Text>
     </Stack>
   );
