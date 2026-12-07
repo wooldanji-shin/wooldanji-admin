@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactElement } from 'react';
 import { toast } from 'sonner';
-import { Button, Group, Paper, Skeleton, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { Button, Group, NumberInput, Paper, Skeleton, Stack, Table, Text, Title } from '@mantine/core';
 import { createClient } from '@/lib/supabase/client';
 
 /** DB door_popup_groups 행 — 번호 작은 묶음 먼저, 같은 번호끼리는 섞임, 묶음 안은 항상 랜덤 */
@@ -58,8 +58,9 @@ export function DoorPopupGroupOrderCard(): ReactElement {
       toast.info('바뀐 번호가 없습니다.');
       return;
     }
-    if (changed.some((g) => parseRank(inputs[g.key]) === null)) {
-      toast.error(`번호는 ${RANK_MIN}~${RANK_MAX} 사이의 정수로 입력해 주세요.`);
+    // 칸 하나라도 비어 있으면 아무것도 저장하지 않는다 (해당 칸 아래에 오류 표시)
+    if (groups.some((g) => parseRank(inputs[g.key]) === null)) {
+      toast.error(`번호를 모두 ${RANK_MIN}~${RANK_MAX} 사이로 입력해 주세요. 아무것도 저장되지 않았습니다.`);
       return;
     }
 
@@ -99,6 +100,9 @@ export function DoorPopupGroupOrderCard(): ReactElement {
           모두 같은 번호면 전부 랜덤이에요.
         </Text>
         <Text size="xs" c="dimmed">
+          번호는 {RANK_MIN}~{RANK_MAX} 사이로만 넣을 수 있어요. 맨 앞에 두려면 1, 맨 뒤에 두려면 큰 번호를 넣어 주세요.
+        </Text>
+        <Text size="xs" c="dimmed">
           관리사무소 공지는 공지를 켜 둔 단지에만 나와요. 쿠폰 목록처럼 카드 1장 안에 공지 목록(최대 5개)으로 묶여 나오고, 최대 카드 수에는 포함되지 않아요.
         </Text>
         <Text size="xs" c="dimmed">
@@ -121,15 +125,17 @@ export function DoorPopupGroupOrderCard(): ReactElement {
               <Table.Tr key={g.key}>
                 <Table.Td>{g.label}</Table.Td>
                 <Table.Td>
-                  <TextInput
-                    type="number"
+                  {/* strict: 0·음수·소수·100 이상은 입력 자체가 안 된다 */}
+                  <NumberInput
                     min={RANK_MIN}
                     max={RANK_MAX}
+                    clampBehavior="strict"
+                    allowNegative={false}
+                    allowDecimal={false}
+                    hideControls
                     value={inputs[g.key] ?? ''}
-                    onChange={(e) => {
-                      const value = e.currentTarget.value;
-                      setInputs((prev) => ({ ...prev, [g.key]: value }));
-                    }}
+                    onChange={(value) => setInputs((prev) => ({ ...prev, [g.key]: String(value) }))}
+                    error={parseRank(inputs[g.key] ?? '') === null ? `${RANK_MIN}~${RANK_MAX}` : undefined}
                     disabled={saving}
                     aria-label={`${g.label} 번호`}
                   />

@@ -12,6 +12,7 @@ import { TIME_SLOTS, useFillerImagesPage, type FillerImage } from './useFillerIm
 const SLOT_SHORT_LABEL = Object.fromEntries(TIME_SLOTS.map((s) => [s.value, s.label.split(' ')[0]]));
 /** 카드에 바로 보여줄 아파트 이름 수 (나머지는 +N) */
 const VISIBLE_APARTMENTS = 3;
+const LINK_BADGE_LABEL = { ad: '광고 연결', phone: '전화 연결', url: '링크 연결' } as const;
 
 function ApartmentsText({ image }: { image: FillerImage }): React.ReactElement {
   if (image.isAllApartments) return <span>전체 단지</span>;
@@ -64,9 +65,21 @@ function FillerImageCard({
           <Text size="sm" component="div">
             <ApartmentsText image={image} />
           </Text>
+          {image.linkType && (
+            <Group gap={4}>
+              <Badge variant="light" color="blue">
+                {LINK_BADGE_LABEL[image.linkType]}
+              </Badge>
+            </Group>
+          )}
           <Text size="sm" c="dimmed">
             노출 누적 {image.totalImpressions.toLocaleString()} · 오늘 {image.todayImpressions.toLocaleString()}
           </Text>
+          {image.linkType && (
+            <Text size="sm" c="dimmed">
+              클릭 누적 {image.totalClicks.toLocaleString()} · 오늘 {image.todayClicks.toLocaleString()}
+            </Text>
+          )}
           <Group gap="sm" mt="auto">
             <Switch
               checked={image.isActive}

@@ -27,14 +27,19 @@ interface ApartmentRow {
 }
 
 /** 노출 중인 광고만 연결 대상 — 앱의 get_home_banners linkedAdAvailable 조건과 같다 */
-async function fetchLinkableAds(): Promise<LinkableAd[]> {
+async function fetchLinkableAds(baseOnly: boolean): Promise<LinkableAd[]> {
   const supabase = createClient();
 
+  // baseOnly(채움 이미지 연결)는 결제 완료된 기본 광고만 — DB get_door_popup_payload_v2 의 노출 조건과 같다
+  let baseQuery = supabase
+    .from('advertisements_v2')
+    .select('id, title, isHidden, partner_users:partnerId(businessName), advertisement_apartments_v2(apartmentId, apartments:apartmentId(name))')
+    .eq('adStatus', 'running');
+  if (baseOnly) baseQuery = baseQuery.eq('paymentStatus', 'paid');
+
   const [baseRes, premiumRes] = await Promise.all([
-    supabase
-      .from('advertisements_v2')
-      .select('id, title, isHidden, partner_users:partnerId(businessName), advertisement_apartments_v2(apartmentId, apartments:apartmentId(name))')
-      .eq('adStatus', 'running'),
+    baseQuery,
+    baseOnly ? Promise.resolve({ data: [] as any[] }) :
     supabase
       .from('premium_advertisements_v2')
       .select('id, title, endedAt, advertisements_v2:baseAdId(title, isHidden, partner_users:partnerId(businessName), advertisement_apartments_v2(apartmentId, apartments:apartmentId(name)))')
@@ -82,16 +87,19 @@ export function isSameLinkedAd(ad: LinkableAd, value: LinkedAdValue): boolean {
 export function LinkedAdPicker({
   value,
   onChange,
+  baseOnly = false,
 }: {
   value: LinkedAdValue;
   onChange: (ad: LinkableAd | null) => void;
+  /** true 면 기본 광고만 보여주고 노출 아파트 안내는 숨긴다 (채움 이미지 연결용) */
+  baseOnly?: boolean;
 }) {
   const [ads, setAds] = useState<LinkableAd[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    fetchLinkableAds()
+    fetchLinkableAds(baseOnly)
       .then((list) => {
         setAds(list);
         // 수정 모드 — 저장된 연결 광고의 노출 아파트를 부모에 알린다 (종료됐으면 null)
@@ -166,11 +174,11 @@ export function LinkedAdPicker({
 
       {hasStaleLink && (
         <Text size="xs" c="red">
-          연결된 광고가 종료되었거나 노출 중이 아닙니다. 앱에서 배너를 눌러도 반응하지 않으니 다른 광고를 연결하거나 배너를 내려주세요.
+          연결된 광고가 종료되었거나 노출 중이 아닙니다. {baseOnly ? '앱에서 눌러도 반응하지 않으니 다른 광고를 연결해 주세요.' : '앱에서 배너를 눌러도 반응하지 않으니 다른 광고를 연결하거나 배너를 내려주세요.'}
         </Text>
       )}
 
-      {selected && (
+      {selected && !baseOnly && (
         <Paper withBorder radius="md" p="sm" bg="var(--app-bg-muted)">
           <Stack gap={4}>
             <Text size="sm" fw={500}>

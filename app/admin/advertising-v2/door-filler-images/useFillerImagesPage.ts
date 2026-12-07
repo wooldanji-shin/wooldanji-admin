@@ -24,6 +24,14 @@ const MIME_EXTENSIONS: Record<string, string> = {
 };
 export const ACCEPTED_TYPES = Object.keys(MIME_EXTENSIONS);
 
+/** 누르면 연결 종류 — DB door_popup_filler_images.linkType 과 같은 값 (없으면 null) */
+export type LinkType = 'ad' | 'phone' | 'url';
+
+/** 전화번호 규칙 — DB CHECK(^[0-9-]{8,15}$)와 같다 */
+const PHONE_PATTERN = /^[0-9-]{8,15}$/;
+/** 링크 규칙 — DB CHECK(^https?://.+)와 같다 */
+const URL_PATTERN = /^https?:\/\/.+/;
+
 export interface FillerImage {
   id: string;
   imageUrl: string;
@@ -35,6 +43,12 @@ export interface FillerImage {
   apartments: { id: string; name: string }[];
   totalImpressions: number;
   todayImpressions: number;
+  totalClicks: number;
+  todayClicks: number;
+  linkType: LinkType | null;
+  linkAdId: string | null;
+  linkPhone: string | null;
+  linkUrl: string | null;
 }
 
 export interface ApartmentOption {
@@ -49,6 +63,10 @@ export interface FillerImageInput {
   isAllApartments: boolean;
   apartmentIds: string[];
   isActive: boolean;
+  linkType: LinkType | null;
+  linkAdId: string | null;
+  linkPhone: string;
+  linkUrl: string;
 }
 
 /** 한국 날짜 YYYY-MM-DD (집계 date 컬럼이 KST 기준 — 브라우저 타임존과 무관하게) */
@@ -63,7 +81,22 @@ export function validateFillerInput(input: FillerImageInput, isNew: boolean): st
   if (input.file && input.file.size > MAX_SIZE_MB * 1024 * 1024) return `${MAX_SIZE_MB}MB 이하 이미지만 올릴 수 있습니다.`;
   if (input.timeSlots.length === 0) return '시간대를 하나 이상 선택해 주세요.';
   if (!input.isAllApartments && input.apartmentIds.length === 0) return '노출할 아파트를 선택하거나 전체 단지를 체크해 주세요.';
+  if (input.linkType === 'ad' && !input.linkAdId) return '연결할 기본 광고를 선택해 주세요.';
+  if (input.linkType === 'phone' && !PHONE_PATTERN.test(input.linkPhone.trim()))
+    return '전화번호는 숫자와 하이픈(-)만 쓰고 8~15자로 입력해 주세요.';
+  if (input.linkType === 'url' && !URL_PATTERN.test(input.linkUrl.trim()))
+    return '링크는 http:// 또는 https:// 로 시작해야 합니다.';
   return null;
+}
+
+/** 선택한 종류의 값만 남기고 나머지는 null — DB CHECK(하나만 저장) 위반 방지 */
+function toLinkFields(input: FillerImageInput) {
+  return {
+    linkType: input.linkType,
+    linkAdId: input.linkType === 'ad' ? input.linkAdId : null,
+    linkPhone: input.linkType === 'phone' ? input.linkPhone.trim() : null,
+    linkUrl: input.linkType === 'url' ? input.linkUrl.trim() : null,
+  };
 }
 
 export function useFillerImagesPage() {
@@ -81,7 +114,7 @@ export function useFillerImagesPage() {
           .from('door_popup_filler_images')
           .select('*, door_popup_filler_image_apartments(apartmentId, apartments(id, name))')
           .order('createdAt', { ascending: false }),
-        supabase.from('door_popup_filler_image_daily').select('fillerImageId, date, impressionCount'),
+        supabase.from('door_popup_filler_image_daily').select('fillerImageId, date, impressionCount, clickCount'),
         supabase.from('apartments').select('id, name').order('name'),
       ]);
       if (imagesRes.error) throw imagesRes.error;
@@ -89,11 +122,15 @@ export function useFillerImagesPage() {
       if (aptRes.error) throw aptRes.error;
 
       const today = todayKst();
-      const totals = new Map<string, { total: number; today: number }>();
+      const totals = new Map<string, { total: number; today: number; clicks: number; todayClicks: number }>();
       for (const d of dailyRes.data ?? []) {
-        const t = totals.get(d.fillerImageId) ?? { total: 0, today: 0 };
+        const t = totals.get(d.fillerImageId) ?? { total: 0, today: 0, clicks: 0, todayClicks: 0 };
         t.total += d.impressionCount;
-        if (d.date === today) t.today += d.impressionCount;
+        t.clicks += d.clickCount ?? 0;
+        if (d.date === today) {
+          t.today += d.impressionCount;
+          t.todayClicks += d.clickCount ?? 0;
+        }
         totals.set(d.fillerImageId, t);
       }
 
@@ -111,6 +148,12 @@ export function useFillerImagesPage() {
             .filter(Boolean),
           totalImpressions: totals.get(row.id)?.total ?? 0,
           todayImpressions: totals.get(row.id)?.today ?? 0,
+          totalClicks: totals.get(row.id)?.clicks ?? 0,
+          todayClicks: totals.get(row.id)?.todayClicks ?? 0,
+          linkType: row.linkType ?? null,
+          linkAdId: row.linkAdId ?? null,
+          linkPhone: row.linkPhone ?? null,
+          linkUrl: row.linkUrl ?? null,
         }))
       );
       setApartments(aptRes.data ?? []);
@@ -165,6 +208,7 @@ export function useFillerImagesPage() {
         timeSlots: input.timeSlots,
         isAllApartments: input.isAllApartments,
         isActive: input.isActive,
+        ...toLinkFields(input),
         ...(uploaded ?? {}),
       };
 

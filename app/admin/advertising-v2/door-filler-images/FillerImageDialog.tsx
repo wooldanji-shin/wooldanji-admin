@@ -9,18 +9,21 @@ import {
   Modal,
   Paper,
   ScrollArea,
+  SegmentedControl,
   SimpleGrid,
   Stack,
   Switch,
   Text,
   TextInput,
 } from '@mantine/core';
+import { LinkedAdPicker } from '../../settings/banners/LinkedAdPicker';
 import {
   ACCEPTED_TYPES,
   TIME_SLOTS,
   type ApartmentOption,
   type FillerImage,
   type FillerImageInput,
+  type LinkType,
   type TimeSlot,
 } from './useFillerImagesPage';
 
@@ -40,7 +43,18 @@ const EMPTY_INPUT: FillerImageInput = {
   isAllApartments: true,
   apartmentIds: [],
   isActive: true,
+  linkType: null,
+  linkAdId: null,
+  linkPhone: '',
+  linkUrl: '',
 };
+
+const LINK_OPTIONS = [
+  { value: 'none', label: '없음' },
+  { value: 'ad', label: '기본광고' },
+  { value: 'phone', label: '전화' },
+  { value: 'url', label: '링크' },
+];
 
 function toggle<T>(list: T[], value: T): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
@@ -64,6 +78,10 @@ export function FillerImageDialog({ open, image, apartments, saving, onClose, on
             isAllApartments: image.isAllApartments,
             apartmentIds: image.apartments.map((a) => a.id),
             isActive: image.isActive,
+            linkType: image.linkType,
+            linkAdId: image.linkAdId,
+            linkPhone: image.linkPhone ?? '',
+            linkUrl: image.linkUrl ?? '',
           }
         : EMPTY_INPUT
     );
@@ -168,6 +186,43 @@ export function FillerImageDialog({ open, image, apartments, saving, onClose, on
                 </ScrollArea.Autosize>
               </Stack>
             </Paper>
+          )}
+        </Stack>
+
+        <Stack gap="xs">
+          <Text size="sm" fw={500}>
+            누르면 연결
+          </Text>
+          <SegmentedControl
+            data={LINK_OPTIONS}
+            value={input.linkType ?? 'none'}
+            onChange={(v) => patch({ linkType: v === 'none' ? null : (v as LinkType) })}
+          />
+          <Text size="xs" c="dimmed">
+            하나만 고를 수 있습니다. 팝업에서 이미지를 누르면 선택한 곳으로 이동합니다. 집계된 클릭 수는 목록에서 볼 수 있습니다.
+          </Text>
+          {input.linkType === 'ad' && (
+            <LinkedAdPicker
+              baseOnly
+              value={{ linkedAdId: input.linkAdId, linkedPremiumAdId: null }}
+              onChange={(ad) => ad && patch({ linkAdId: ad.id })}
+            />
+          )}
+          {input.linkType === 'phone' && (
+            <TextInput
+              placeholder="예) 010-1234-5678"
+              description="숫자와 하이픈(-)만, 8~15자"
+              value={input.linkPhone}
+              onChange={(e) => patch({ linkPhone: e.target.value })}
+            />
+          )}
+          {input.linkType === 'url' && (
+            <TextInput
+              placeholder="https://example.com"
+              description="http:// 또는 https:// 로 시작해야 합니다"
+              value={input.linkUrl}
+              onChange={(e) => patch({ linkUrl: e.target.value })}
+            />
           )}
         </Stack>
 
